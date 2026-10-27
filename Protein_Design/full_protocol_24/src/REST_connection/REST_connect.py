@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from pathlib import Path
 import traceback
 import time
+from datetime import datetime, timezone
 
 # TODO: is there a way to load in env variables without dotenv package? - Probably
 
@@ -103,6 +104,50 @@ class RESTHandlerPD:
                     raise TimeoutError(f"Timed out after {timeout} seconds waiting for combinations data.")
 
                 time.sleep(5)  # wait before retrying
+
+    
+
+    def send_log(self, message: str, level: str = "info", source: str = "REST_connect",
+                 run_id: str = None) -> bool:
+        """Sends a log message to the logs endpoint.
+
+        Args:
+            message (str): the log message text
+            level (str): log level, e.g. "info", "warning", "error"
+            source (str): name of the script/component sending the log
+            run_id (str): identifier for the run this log belongs to
+
+        Returns:
+            bool: True if the server accepted the log, False otherwise
+        """
+        logs_url = f"{self.base_url}/logs"
+
+        client_time_utc = (
+            datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        )
+
+        payload = {
+            "message": message,
+            "level": level,
+            "source": source,
+            "run_id": run_id,
+            "client_time_utc": client_time_utc,
+        }
+
+        try:
+            with requests.Session() as session:
+                # Authenticate and set the Bearer token
+                session_id = self.authorize(session)
+                session.headers.update({"Authorization": f"Bearer {session_id}"})
+
+                response = session.post(logs_url, json=payload, timeout=30)
+                response.raise_for_status()
+                return True
+        except Exception as e:
+            # Logging should never crash the experiment, so report and move on
+            print(f"Failed to send log message: {e}")
+            traceback.print_exc()
+            return False
 
 
 if __name__ == "__main__":
